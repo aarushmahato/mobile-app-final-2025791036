@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:recipie_explorer_app/widgets/error_view.dart';
+import 'package:recipie_explorer_app/widgets/recipe_content.dart';
 
-import '../models/meal.dart';
-import '../services/favorites_storage.dart';
-import '../services/meal_api.dart';
+import 'package:recipie_explorer_app/models/meal.dart';
+import 'package:recipie_explorer_app/services/favorites_storage.dart';
+import 'package:recipie_explorer_app/services/meal_api.dart';
 
+/// Shows one full recipe and lets the user save or remove it.
 class MealDetailScreen extends StatefulWidget {
   const MealDetailScreen({
     super.key,
@@ -12,6 +15,7 @@ class MealDetailScreen extends StatefulWidget {
   });
 
   final Meal meal;
+  // Category lists pass a summary. Search and Favorites pass a full meal.
   final bool loadDetails;
 
   @override
@@ -21,9 +25,9 @@ class MealDetailScreen extends StatefulWidget {
 class _MealDetailScreenState extends State<MealDetailScreen> {
   Meal? _meal;
   bool _isLoading = false;
-  bool _hasError = false;
-  final _favorites = FavoritesStorage();
-  bool? _isFavorite;
+  String? _errorMessage;
+  final FavoritesStorage _favorites = FavoritesStorage();
+  bool? _isFavorite; // null means the saved status has not been read.
   bool _updatingFavorite = false;
 
   @override
@@ -34,72 +38,49 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     } else {
       _meal = widget.meal;
     }
-    _loadFavorite();
+    _updateFavorite();
   }
 
-  Future<void> _loadFavorite() async {
+  Future<void> _updateFavorite({bool toggle = false}) async {
     setState(() {
       _updatingFavorite = true;
     });
+
+    final String mealId = widget.meal.id;
+    final bool? isFavorite = _isFavorite;
+    bool? savedState = isFavorite;
+    String? errorMessage;
     try {
-      final ids = await _favorites.getFavoriteIds();
-      if (!mounted) return;
-      setState(() {
-        _isFavorite = ids.contains(widget.meal.id);
-      });
-    } catch (_) {
-      if (!mounted) return;
-      _showFavoriteMessage('Couldn’t read favorites. Tap the heart to retry.');
-    } finally {
-      if (mounted) {
-        setState(() {
-          _updatingFavorite = false;
-        });
+      if (toggle && isFavorite != null) {
+        await _favorites.setFavorite(mealId, !isFavorite);
+        savedState = !isFavorite;
+      } else {
+        final List<String> ids = await _favorites.getFavoriteIds();
+        savedState = ids.contains(mealId);
       }
-    }
-  }
-
-  Future<void> _toggleFavorite() async {
-    final isFavorite = _isFavorite;
-    if (isFavorite == null) {
-      await _loadFavorite();
-      return;
+    } catch (_) {
+      errorMessage = 'Couldn’t update favorites. Tap the heart to try again.';
     }
 
+    if (!mounted) return;
     setState(() {
-      _updatingFavorite = true;
+      _isFavorite = savedState;
+      _updatingFavorite = false;
     });
-    try {
-      await _favorites.setFavorite(widget.meal.id, !isFavorite);
-      if (!mounted) return;
-      setState(() {
-        _isFavorite = !isFavorite;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      _showFavoriteMessage('Couldn’t update favorites. Try again.');
-    } finally {
-      if (mounted) {
-        setState(() {
-          _updatingFavorite = false;
-        });
-      }
+    if (errorMessage != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorMessage)));
     }
-  }
-
-  void _showFavoriteMessage(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _loadMeal() async {
     setState(() {
       _isLoading = true;
-      _hasError = false;
+      _errorMessage = null;
     });
 
     try {
-      final meal = await const MealApi().fetchMealById(widget.meal.id);
+      final Meal? meal = await const MealApi().fetchMealById(widget.meal.id);
       if (!mounted) return;
       setState(() {
         _meal = meal;
@@ -108,7 +89,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _hasError = true;
+        _errorMessage = 'Couldn’t load this recipe.';
         _isLoading = false;
       });
     }
@@ -122,7 +103,9 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
         actions: [
           if (_meal != null)
             IconButton(
-              onPressed: _updatingFavorite ? null : _toggleFavorite,
+              onPressed: _updatingFavorite
+                  ? null
+                  : () => _updateFavorite(toggle: true),
               tooltip: _isFavorite == true
                   ? 'Remove from favorites'
                   : 'Add to favorites',
@@ -142,53 +125,15 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
         child: CircularProgressIndicator(semanticsLabel: 'Loading recipe'),
       );
     }
-    if (_hasError) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Couldn’t load this recipe.'),
-            TextButton(onPressed: _loadMeal, child: const Text('Retry')),
-          ],
-        ),
-      );
+    final String? errorMessage = _errorMessage;
+    if (errorMessage != null) {
+      return ErrorView(message: errorMessage, onRetry: _loadMeal);
     }
-    final meal = _meal;
+    final Meal? meal = _meal;
     if (meal == null) {
       return const Center(child: Text('Recipe not found.'));
     }
 
-    final heading = Theme.of(context).textTheme.titleLarge;
-    final imageUrl = meal.imageUrl;
-    final category = meal.category;
-    final area = meal.area;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (imageUrl != null && imageUrl.isNotEmpty)
-          Image.network(
-            imageUrl,
-            height: 220,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) =>
-                const SizedBox.shrink(),
-          ),
-        if (category != null && category.isNotEmpty)
-          Text('Category: $category'),
-        if (area != null && area.isNotEmpty) Text('Cuisine: $area'),
-        if (meal.ingredients.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text('Ingredients', style: heading),
-          for (final ingredient in meal.ingredients) Text('• $ingredient'),
-        ],
-        const SizedBox(height: 16),
-        Text('Instructions', style: heading),
-        Text(
-          meal.instructions.isEmpty
-              ? 'No cooking instructions are available.'
-              : meal.instructions,
-        ),
-      ],
-    );
+    return RecipeContent(meal: meal);
   }
 }

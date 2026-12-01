@@ -17,7 +17,7 @@ void main() {
 
     await tester.tap(find.widgetWithText(NavigationDestination, 'Favorites'));
     await tester.pump();
-    expect(find.text('The saved meals list is coming next.'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Favorites'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(NavigationDestination, 'Search'));
     await tester.pump();

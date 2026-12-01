@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../models/meal.dart';
+import 'package:recipie_explorer_app/models/meal.dart';
 
+/// A row with a meal thumbnail and name. It can open a recipe when tapped.
 class MealCard extends StatelessWidget {
   const MealCard({super.key, required this.meal, this.onTap});
 
@@ -10,7 +11,7 @@ class MealCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final imageUrl = meal.imageUrl;
+    final String? imageUrl = meal.imageUrl;
     const placeholder = Icon(Icons.restaurant);
     Widget thumbnail = placeholder;
     if (imageUrl != null && imageUrl.isNotEmpty) {

@@ -1,3 +1,4 @@
+/// One meal. The fields are final because the API returns a new meal object.
 class Meal {
   const Meal({
     required this.id,
@@ -9,11 +10,14 @@ class Meal {
     this.area,
   });
 
+  /// Reads either a short list result or a full recipe from the API.
   factory Meal.fromJson(Map<String, dynamic> json) {
-    final ingredients = <String>[];
-    for (var i = 1; i <= 20; i++) {
-      final ingredient = (json['strIngredient$i'] as String?)?.trim() ?? '';
-      final amount = (json['strMeasure$i'] as String?)?.trim() ?? '';
+    final List<String> ingredients = [];
+    // The first ingredient and its amount are in strIngredient1 and strMeasure1.
+    for (int i = 1; i <= 20; i++) {
+      final String ingredient =
+          (json['strIngredient$i'] as String?)?.trim() ?? '';
+      final String amount = (json['strMeasure$i'] as String?)?.trim() ?? '';
       if (ingredient.isNotEmpty) {
         ingredients.add(amount.isEmpty ? ingredient : '$amount $ingredient');
       }

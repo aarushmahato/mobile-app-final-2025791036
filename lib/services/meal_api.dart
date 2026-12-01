@@ -2,66 +2,71 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../models/category.dart';
-import '../models/meal.dart';
+import 'package:recipie_explorer_app/models/category.dart';
+import 'package:recipie_explorer_app/models/meal.dart';
 
+/// Sends requests to TheMealDB and turns the JSON into Dart objects.
 class MealApi {
   const MealApi();
 
+  static const String _host = 'www.themealdb.com';
+  static const String _basePath = '/api/json/v1/1';
+
   Future<List<Category>> fetchCategories() async {
-    final uri = Uri.https('www.themealdb.com', '/api/json/v1/1/categories.php');
-    final data = await _fetchJson(uri);
-    final categories = data['categories'] as List<dynamic>;
-    return categories
-        .map((category) => Category.fromJson(category as Map<String, dynamic>))
-        .toList();
+    final Uri url = Uri.https(_host, '$_basePath/categories.php');
+    final Map<String, dynamic> data = await _fetchJson(url);
+    final List<dynamic> items = data['categories'] as List<dynamic>;
+    final List<Category> categories = [];
+    for (final item in items) {
+      categories.add(Category.fromJson(item as Map<String, dynamic>));
+    }
+    return categories;
   }
 
   Future<List<Meal>> searchByName(String query) async {
-    final name = query.trim();
+    final String name = query.trim();
     if (name.isEmpty) return const [];
 
-    final uri = Uri.https('www.themealdb.com', '/api/json/v1/1/search.php', {
-      's': name,
-    });
-    return _fetchMeals(uri);
+    final Uri url = Uri.https(_host, '$_basePath/search.php', {'s': name});
+    return _fetchMeals(url);
   }
 
   Future<List<Meal>> fetchMealsByCategory(String category) {
-    final uri = Uri.https('www.themealdb.com', '/api/json/v1/1/filter.php', {
-      'c': category,
-    });
-    return _fetchMeals(uri);
+    final Uri url = Uri.https(_host, '$_basePath/filter.php', {'c': category});
+    return _fetchMeals(url);
   }
 
   Future<Meal?> fetchMealById(String id) async {
-    final uri = Uri.https('www.themealdb.com', '/api/json/v1/1/lookup.php', {
-      'i': id,
-    });
-    final meals = await _fetchMeals(uri);
+    final Uri url = Uri.https(_host, '$_basePath/lookup.php', {'i': id});
+    final List<Meal> meals = await _fetchMeals(url);
     if (meals.isEmpty) return null;
     return meals.first;
   }
 
-  Future<List<Meal>> _fetchMeals(Uri uri) async {
-    final data = await _fetchJson(uri);
-    final meals = data['meals'] as List<dynamic>?;
-    if (meals == null) return const [];
-    return meals
-        .map((meal) => Meal.fromJson(meal as Map<String, dynamic>))
-        .toList();
+  Future<List<Meal>> _fetchMeals(Uri url) async {
+    final Map<String, dynamic> data = await _fetchJson(url);
+    // TheMealDB sends null when there are no matching meals.
+    final List<dynamic>? items = data['meals'] as List<dynamic>?;
+    if (items == null) return const [];
+
+    final List<Meal> meals = [];
+    for (final item in items) {
+      meals.add(Meal.fromJson(item as Map<String, dynamic>));
+    }
+    return meals;
   }
 
-  Future<Map<String, dynamic>> _fetchJson(Uri uri) async {
-    final client = http.Client();
+  /// Waits for the server, checks the status, then decodes the response once.
+  Future<Map<String, dynamic>> _fetchJson(Uri url) async {
+    final http.Client client = http.Client();
     try {
-      final response = await client
-          .get(uri)
+      final http.Response response = await client
+          .get(url)
           .timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) {
         throw http.ClientException(
           'TheMealDB returned ${response.statusCode}',
-          uri,
+          url,
         );
       }
 
